@@ -1,17 +1,18 @@
-from flask import (
-    Flask, render_template,
-    request,
-    redirect,
-    url_for,
-    session,
-    g,
-    send_from_directory,
-)
-import sqlite3
 import os
-from werkzeug.security import generate_password_hash, check_password_hash
-from werkzeug.utils import secure_filename
+import sqlite3
 from collections import defaultdict
+from flask import (
+    Flask,
+    g,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    session,
+    url_for,
+)
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
 app.secret_key = "gizli_anahtar_degistirilmeli"
@@ -77,9 +78,7 @@ def init_db():
         """
         )
 
-        cursor.execute(
-            "SELECT id FROM users WHERE username = 'admin'"
-        )
+        cursor.execute("SELECT id FROM users WHERE username = 'admin'")
         if not cursor.fetchone():
             hashed_pw = generate_password_hash("admin1234")
             cursor.execute(
@@ -148,9 +147,7 @@ def register():
         password = request.form["password"]
 
         if not username or not password:
-            return render_template(
-                "register.html", error="Tüm alanları doldurun."
-            )
+            return render_template("register.html", error="Tüm alanları doldurun.")
 
         hashed_pw = generate_password_hash(password)
         db = get_db()
@@ -181,9 +178,7 @@ def login():
 
         db = get_db()
         cursor = db.cursor()
-        cursor.execute(
-            "SELECT * FROM users WHERE username = ?", (username,)
-        )
+        cursor.execute("SELECT * FROM users WHERE username = ?", (username,))
         user = cursor.fetchone()
 
         if user and check_password_hash(user["password_hash"], password):
@@ -271,9 +266,7 @@ def delete_file(photo_id):
     db = get_db()
     cursor = db.cursor()
 
-    cursor.execute(
-        "SELECT filename FROM photos WHERE id = ?", (photo_id,)
-    )
+    cursor.execute("SELECT filename FROM photos WHERE id = ?", (photo_id,))
     photo = cursor.fetchone()
 
     if photo:
@@ -296,4 +289,4 @@ def uploaded_file(filename):
 
 if __name__ == "__main__":
     init_db()
-    app.run(debug=True, port=5000)
+    app.run(host="0.0.0.0", port=5000)
