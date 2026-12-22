@@ -1,4 +1,6 @@
 import sqlite3
+import shutil
+import psutil
 from flask import Flask, request, session, redirect, url_for, render_template_string
 
 app = Flask(__name__)
@@ -72,9 +74,55 @@ def login():
 
 @app.route('/panel')
 def panel():
-    if 'user' in session:
-        return f"Hoş geldin, {session['user']}! Sistem paneline erişebilirsin."
-    return redirect(url_for('login'))
+    if 'user' not in session:
+        return redirect(url_for('login'))
+    
+    cpu = psutil.cpu_percent(interval=1)
+    memory = psutil.virtual_memory()
+    disk = shutil.disk_usage("/")
+    disk_percent = (disk.used / disk.total) * 100
+    
+    panel_html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Sistem Paneli</title>
+        <style>
+            body {{ font-family: sans-serif; margin: 20px; background: #f0f2f5; }}
+            .card {{ background: white; padding: 20px; margin-bottom: 15px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }}
+            h2 {{ color: #333; margin-top: 0; }}
+            .bar-bg {{ background: #e0e0e0; height: 20px; border-radius: 10px; overflow: hidden; }}
+            .bar-fill {{ background: #4caf50; height: 100%; }}
+            .nav {{ display: flex; justify-content: space-between; margin-bottom: 20px; }}
+        </style>
+    </head>
+    <body>
+        <div class="nav">
+            <h1>Hoş geldin, {session['user']}!</h1>
+            <a href="/logout">Çıkış Yap</a>
+        </div>
+        
+        <div class="card">
+            <h2>CPU Kullanımı</h2>
+            <div class="bar-bg"><div class="bar-fill" style="width: {cpu}%;"></div></div>
+            <p>%{cpu}</p>
+        </div>
+        
+        <div class="card">
+            <h2>RAM Kullanımı</h2>
+            <div class="bar-bg"><div class="bar-fill" style="width: {memory.percent}%;"></div></div>
+            <p>%{memory.percent} (Kullanılan: {memory.used // (1024**2)} MB / Toplam: {memory.total // (1024**2)} MB)</p>
+        </div>
+
+        <div class="card">
+            <h2>Disk Kullanımı</h2>
+            <div class="bar-bg"><div class="bar-fill" style="width: {disk_percent:.1f}%;"></div></div>
+            <p>%{disk_percent:.1f} (Kullanılan: {disk.used // (1024**3)} GB / Toplam: {disk.total // (1024**3)} GB)</p>
+        </div>
+    </body>
+    </html>
+    """
+    return panel_html
 
 @app.route('/logout')
 def logout():
