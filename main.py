@@ -1,16 +1,15 @@
 import os
 import psutil
-import subprocess
-
-subprocess.check_call(["pip", "install", "flask-sqlalchemy"])
-
 from flask import Flask, render_template, render_template_string, request, redirect, url_for, session, flash
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "gizli_anahtar_kelime")
+# Oturumun kararlı kalması için gizli anahtar
+app.secret_key = os.environ.get("SECRET_KEY", "guvenli_ve_uzun_bir_gizli_anahtar_dizisi_2026")
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_PERMANENT'] = True
 
 # Veritabanı ve Klasör Yapılandırması
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -98,12 +97,18 @@ class Comment(db.Model):
 def init_db():
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
     db.create_all()
-    # Yönetici kontrolü
-    if not User.query.filter_by(username='admin').first():
-        hashed_pw = generate_password_hash('admin1234')
+    
+    # Yönetici kontrolü ve şifre sıfırlama
+    hashed_pw = generate_password_hash('admin1234')
+    admin_user = User.query.filter_by(username='admin').first()
+    
+    if admin_user:
+        admin_user.password_hash = hashed_pw
+    else:
         admin_user = User(username='admin', password_hash=hashed_pw, role='admin')
         db.session.add(admin_user)
-        db.session.commit()
+        
+    db.session.commit()
 
 with app.app_context():
     try:
@@ -115,10 +120,11 @@ def get_current_user():
     user_id = session.get('user_id')
     if not user_id:
         return None
-    user = db.session.get(User, user_id)
-    if not user:
-        session.pop('user_id', None)
-    return user
+    with app.app_context():
+        user = db.session.get(User, user_id)
+        if not user:
+            session.pop('user_id', None)
+        return user
 
 @app.route('/')
 def index():
@@ -146,7 +152,9 @@ def login():
         user = User.query.filter_by(username=username).first()
 
         if user and check_password_hash(user.password_hash, password):
+            session.clear() # Önceki oturum çakışmalarını temizle
             session['user_id'] = user.id
+            session.modified = True
             return redirect(url_for('index'))
 
         flash('Geçersiz kullanıcı adı veya şifre.')
