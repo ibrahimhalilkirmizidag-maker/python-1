@@ -8,7 +8,7 @@ from werkzeug.utils import secure_filename
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "gizli_anahtar_kelime")
 
-# Veritabanı Yapılandırması
+# Veritabanı ve Klasör Yapılandırması
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(BASE_DIR, 'galeri.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
@@ -17,6 +17,7 @@ app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024  # 15 MB Sınırı
 
 db = SQLAlchemy(app)
 
+# Yedek giriş şablonu
 LOGIN_TEMPLATE = """<!doctype html>
 <html lang="tr">
   <head>
@@ -76,7 +77,7 @@ with app.app_context():
     try:
         init_db()
     except Exception as exc:
-        app.logger.error(f"DB init hatası: {exc}")
+        app.logger.error(f"DB başlatma hatası: {exc}")
 
 def get_current_user():
     user_id = session.get('user_id')
@@ -119,7 +120,7 @@ def login():
         flash('Geçersiz kullanıcı adı veya şifre.')
         return redirect(url_for('login'))
 
-    login_path = os.path.join(app.root_path, app.template_folder or 'templates', 'login.html')
+    login_path = os.path.join(app.root_path, 'templates', 'login.html')
     if os.path.exists(login_path):
         return render_template('login.html')
     return render_template_string(LOGIN_TEMPLATE)
