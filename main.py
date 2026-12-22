@@ -1,6 +1,6 @@
 import os
 import psutil
-from flask import Flask, render_template, request, redirect, url_for, session, flash
+from flask import Flask, render_template, render_template_string, request, redirect, url_for, session, flash
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
@@ -16,6 +16,32 @@ app.config['UPLOAD_FOLDER'] = os.path.join(BASE_DIR, 'static', 'uploads')
 app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024  # 15 MB Sınırı
 
 db = SQLAlchemy(app)
+
+LOGIN_TEMPLATE = """<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8">
+    <title>Giriş Yap</title>
+  </head>
+  <body>
+    <h2>Giriş Yap</h2>
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        <ul>
+          {% for msg in messages %}
+            <li>{{ msg }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    {% endwith %}
+    <form method="post">
+      <input type="text" name="username" placeholder="Kullanıcı adı" required>
+      <input type="password" name="password" placeholder="Şifre" required>
+      <button type="submit">Giriş</button>
+    </form>
+    <p><a href="{{ url_for('register') }}">Kayıt ol</a></p>
+  </body>
+</html>"""
 
 # Modeller
 class User(db.Model):
@@ -93,7 +119,10 @@ def login():
         flash('Geçersiz kullanıcı adı veya şifre.')
         return redirect(url_for('login'))
 
-    return render_template('login.html')
+    login_path = os.path.join(app.root_path, app.template_folder or 'templates', 'login.html')
+    if os.path.exists(login_path):
+        return render_template('login.html')
+    return render_template_string(LOGIN_TEMPLATE)
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():
