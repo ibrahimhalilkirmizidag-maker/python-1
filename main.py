@@ -190,7 +190,13 @@ def panel():
         
     conn = sqlite3.connect('users.db')
     c = conn.cursor()
-    c.execute("SELECT id, filename, username, uploaded_at FROM photos ORDER BY uploaded_at DESC")
+    
+    # Eğer admin ise tüm fotoğrafları, değilse sadece kendi yüklediklerini çek
+    if is_admin:
+        c.execute("SELECT id, filename, username, uploaded_at FROM photos ORDER BY uploaded_at DESC")
+    else:
+        c.execute("SELECT id, filename, username, uploaded_at FROM photos WHERE username=? ORDER BY uploaded_at DESC", (session['user'],))
+        
     photos = c.fetchall()
     conn.close()
     
