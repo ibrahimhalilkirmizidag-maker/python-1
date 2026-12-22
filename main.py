@@ -11,6 +11,7 @@ import sqlite3
 import os
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
+from collections import defaultdict
 
 app = Flask(__name__)
 app.secret_key = "gizli_anahtar_degistirilmeli"
@@ -62,6 +63,19 @@ def init_db():
             )
         """
         )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS comments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                photo_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                content TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (photo_id) REFERENCES photos (id),
+                FOREIGN KEY (user_id) REFERENCES users (id)
+            )
+        """
+        )
 
         cursor.execute(
             "SELECT id FROM users WHERE username = 'admin'"
@@ -100,16 +114,31 @@ def index():
     else:
         cursor.execute(
             """
-            SELECT id, filename, upload_date
-            FROM photos
-            WHERE user_id = ?
+            SELECT p.id, p.filename, p.upload_date, u.username
+            FROM photos p
+            JOIN users u ON p.user_id = u.id
+            WHERE p.user_id = ?
             ORDER BY p.upload_date DESC
         """,
             (user_id,),
         )
 
     photos = cursor.fetchall()
-    return render_template("index.html", photos=photos)
+
+    cursor.execute(
+        """
+        SELECT c.id, c.photo_id, c.content, c.created_at, u.username
+        FROM comments c
+        JOIN users u ON c.user_id = u.id
+        ORDER BY c.created_at ASC
+    """
+    )
+    comments_data = cursor.fetchall()
+    comments = defaultdict(list)
+    for c in comments_data:
+        comments[c["photo_id"]].append(c)
+
+    return render_template("index.html", photos=photos, comments=comments)
 
 
 @app.route("/register", methods=["GET", "POST"])
@@ -204,6 +233,29 @@ def upload_file():
             (user_id, safe_filename),
         )
         db.commit()
+
+    return redirect(url_for("index"))
+
+
+@app.route("/comment/<int:photo_id>", methods=["POST"])
+def add_comment(photo_id):
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    content = request.form.get("content", "").strip()
+    if not content:
+        return redirect(url_for("index"))
+
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute(
+        """
+        INSERT INTO comments (photo_id, user_id, content)
+        VALUES (?, ?, ?)
+    """,
+        (photo_id, session["user_id"], content),
+    )
+    db.commit()
 
     return redirect(url_for("index"))
 
