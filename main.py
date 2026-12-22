@@ -1,85 +1,66 @@
 import os
 import psutil
+import subprocess
+
+subprocess.check_call(["pip", "install", "flask-sqlalchemy", "psutil"])
+
 from flask import Flask, render_template, render_template_string, request, redirect, url_for, session, flash
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
-# Oturum kararlılığı için anahtar
 app.secret_key = os.environ.get("SECRET_KEY", "guvenli_ve_uzun_bir_gizli_anahtar_dizisi_2026")
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_PERMANENT'] = True
 
-# Veritabanı ve Klasör Yapılandırması
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(BASE_DIR, 'galeri.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['UPLOAD_FOLDER'] = os.path.join(BASE_DIR, 'static', 'uploads')
-app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024  # 15 MB Sınırı
+app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024
 
 db = SQLAlchemy(app)
 
-# Yedek giriş şablonu
 LOGIN_TEMPLATE = """<!doctype html>
 <html lang="tr">
-  <head>
-    <meta charset="utf-8">
-    <title>Giriş Yap</title>
-  </head>
+  <head><meta charset="utf-8"><title>Giriş Yap</title></head>
   <body>
     <h2>Giriş Yap</h2>
     {% with messages = get_flashed_messages() %}
-      {% if messages %}
-        <ul>
-          {% for msg in messages %}
-            <li>{{ msg }}</li>
-          {% endfor %}
-        </ul>
-      {% endif %}
+      {% if messages %}<ul>{% for msg in messages %}<li>{{ msg }}</li>{% endfor %}</ul>{% endif %}
     {% endwith %}
     <form method="post">
-      <input type="text" name="username" placeholder="Kullanıcı adı" required>
-      <input type="password" name="password" placeholder="Şifre" required>
+      <input type="text" name="username" placeholder="Kullanıcı adı" required><br><br>
+      <input type="password" name="password" placeholder="Şifre" required><br><br>
       <button type="submit">Giriş</button>
     </form>
-    <p><a href="{{ url_for('register') }}">Kayıt ol</a></p>
+    <br><a href="{{ url_for('register') }}">Kayıt ol</a>
   </body>
 </html>"""
 
-# Yedek kayıt şablonu
 REGISTER_TEMPLATE = """<!doctype html>
 <html lang="tr">
-  <head>
-    <meta charset="utf-8">
-    <title>Kayıt Ol</title>
-  </head>
+  <head><meta charset="utf-8"><title>Kayıt Ol</title></head>
   <body>
     <h2>Hesap Oluştur</h2>
     {% with messages = get_flashed_messages() %}
-      {% if messages %}
-        <ul>
-          {% for msg in messages %}
-            <li>{{ msg }}</li>
-          {% endfor %}
-        </ul>
-      {% endif %}
+      {% if messages %}<ul>{% for msg in messages %}<li>{{ msg }}</li>{% endfor %}</ul>{% endif %}
     {% endwith %}
     <form method="post">
-      <input type="text" name="username" placeholder="Kullanıcı adı" required>
-      <input type="password" name="password" placeholder="Şifre" required>
+      <input type="text" name="username" placeholder="Kullanıcı adı" required><br><br>
+      <input type="password" name="password" placeholder="Şifre" required><br><br>
       <button type="submit">Kayıt Ol</button>
     </form>
-    <p><a href="{{ url_for('login') }}">Zaten hesabın var mı? Giriş yap</a></p>
+    <br><a href="{{ url_for('login') }}">Zaten hesabın var mı? Giriş yap</a>
   </body>
 </html>"""
 
-# Modeller
 class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
     password_hash = db.Column(db.String(256), nullable=False)
-    role = db.Column(db.String(20), default='user')  # 'user' veya 'admin'
+    role = db.Column(db.String(20), default='user')
 
 class Photo(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -97,20 +78,15 @@ class Comment(db.Model):
 def init_db():
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
     db.create_all()
-    
-    # Yönetici kontrolü ve şifre sıfırlama
     hashed_pw = generate_password_hash('admin1234')
     admin_user = User.query.filter_by(username='admin').first()
-    
     if admin_user:
         admin_user.password_hash = hashed_pw
     else:
         admin_user = User(username='admin', password_hash=hashed_pw, role='admin')
         db.session.add(admin_user)
-        
     db.session.commit()
 
-# Veritabanı oturumlarını her istek sonunda güvenle temizle
 @app.teardown_appcontext
 def shutdown_session(exception=None):
     db.session.remove()
@@ -138,9 +114,14 @@ def index():
     else:
         photos = Photo.query.filter_by(user_id=current_user.id).all()
 
-    cpu = psutil.cpu_percent(interval=None)
-    ram = psutil.virtual_memory().percent
-    disk = psutil.disk_usage('/').percent
+    # psutil hatalarını yakala ki sunucu crash olmasın
+    cpu, ram, disk = 0, 0, 0
+    try:
+        cpu = psutil.cpu_percent(interval=None)
+        ram = psutil.virtual_memory().percent
+        disk = psutil.disk_usage('/').percent
+    except Exception:
+        pass
 
     return render_template('index.html', photos=photos, user=current_user, cpu=cpu, ram=ram, disk=disk)
 
@@ -153,7 +134,7 @@ def login():
         user = User.query.filter_by(username=username).first()
 
         if user and check_password_hash(user.password_hash, password):
-            session.clear() # Mevcut oturumu temizle ve sıfırdan başla
+            session.clear()
             session['user_id'] = user.id
             session.modified = True
             return redirect(url_for('index'))
