@@ -67,6 +67,7 @@ def login():
             <input type="password" name="password" placeholder="Şifre" required><br>
             <button type="submit">Giriş Yap</button>
         </form>
+        <p>Henüz hesabın yok mu? <a href="/register">Kayıt Ol</a></p>
     '''
 
 @app.route('/panel')
