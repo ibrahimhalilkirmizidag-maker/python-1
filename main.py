@@ -1,3 +1,4 @@
+import sqlite3
 from flask import Flask, request, session, redirect, url_for, render_template_string
 
 app = Flask(__name__)
