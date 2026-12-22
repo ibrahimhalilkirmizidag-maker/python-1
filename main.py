@@ -6,7 +6,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
-# Oturumun kararlı kalması için gizli anahtar
+# Oturum kararlılığı için anahtar
 app.secret_key = os.environ.get("SECRET_KEY", "guvenli_ve_uzun_bir_gizli_anahtar_dizisi_2026")
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_PERMANENT'] = True
@@ -110,6 +110,11 @@ def init_db():
         
     db.session.commit()
 
+# Veritabanı oturumlarını her istek sonunda güvenle temizle
+@app.teardown_appcontext
+def shutdown_session(exception=None):
+    db.session.remove()
+
 with app.app_context():
     try:
         init_db()
@@ -120,11 +125,7 @@ def get_current_user():
     user_id = session.get('user_id')
     if not user_id:
         return None
-    with app.app_context():
-        user = db.session.get(User, user_id)
-        if not user:
-            session.pop('user_id', None)
-        return user
+    return db.session.get(User, user_id)
 
 @app.route('/')
 def index():
@@ -152,7 +153,7 @@ def login():
         user = User.query.filter_by(username=username).first()
 
         if user and check_password_hash(user.password_hash, password):
-            session.clear() # Önceki oturum çakışmalarını temizle
+            session.clear() # Mevcut oturumu temizle ve sıfırdan başla
             session['user_id'] = user.id
             session.modified = True
             return redirect(url_for('index'))
