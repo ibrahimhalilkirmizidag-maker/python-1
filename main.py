@@ -103,7 +103,7 @@ def index():
             SELECT id, filename, upload_date
             FROM photos
             WHERE user_id = ?
-            ORDER BY upload_date DESC
+            ORDER BY p.upload_date DESC
         """,
             (user_id,),
         )
@@ -213,20 +213,17 @@ def delete_file(photo_id):
     if "user_id" not in session:
         return redirect(url_for("login"))
 
+    if not session.get("is_admin"):
+        return "Bu işlemi yapmaya yetkiniz yok.", 403
+
     db = get_db()
     cursor = db.cursor()
 
-    if session.get("is_admin"):
-        cursor.execute(
-            "SELECT filename FROM photos WHERE id = ?", (photo_id,)
-        )
-    else:
-        cursor.execute(
-            "SELECT filename FROM photos WHERE id = ? AND user_id = ?",
-            (photo_id, session["user_id"]),
-        )
-
+    cursor.execute(
+        "SELECT filename FROM photos WHERE id = ?", (photo_id,)
+    )
     photo = cursor.fetchone()
+
     if photo:
         file_path = os.path.join(UPLOAD_FOLDER, photo["filename"])
         if os.path.exists(file_path):
