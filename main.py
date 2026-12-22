@@ -17,9 +17,13 @@ def init_db():
     conn = sqlite3.connect('users.db')
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS users 
-                 (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, password TEXT)''')
+                 (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, password TEXT, is_admin INTEGER DEFAULT 0)''')
     c.execute('''CREATE TABLE IF NOT EXISTS photos 
                  (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, filename TEXT, uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
+    
+    # Varsayılan admin kullanıcısı oluştur (admin / admin123)
+    c.execute("INSERT OR IGNORE INTO users (username, password, is_admin) VALUES ('admin', 'admin123', 1)")
+    
     conn.commit()
     conn.close()
 
@@ -42,7 +46,7 @@ def register():
         conn = sqlite3.connect('users.db')
         c = conn.cursor()
         try:
-            c.execute("INSERT INTO users (username, password) VALUES (?, ?)", (username, password))
+            c.execute("INSERT INTO users (username, password, is_admin) VALUES (?, ?, 0)", (username, password))
             conn.commit()
             return redirect(url_for('login'))
         except sqlite3.IntegrityError:
@@ -86,12 +90,13 @@ def login():
         
         conn = sqlite3.connect('users.db')
         c = conn.cursor()
-        c.execute("SELECT * FROM users WHERE username=? AND password=?", (username, password))
+        c.execute("SELECT is_admin FROM users WHERE username=? AND password=?", (username, password))
         user = c.fetchone()
         conn.close()
         
         if user:
             session['user'] = username
+            session['is_admin'] = user[0] == 1
             return redirect(url_for('panel'))
         else:
             return "Hatalı giriş."
@@ -118,6 +123,7 @@ def login():
                 </div>
                 <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg transition">Giriş Yap</button>
             </form>
+            <p class="mt-4 text-center text-sm text-gray-400">Örnek Admin Girişi: admin / admin123</p>
             <p class="mt-4 text-center text-sm text-gray-400">Henüz hesabın yok mu? <a href="/register" class="text-blue-400 hover:underline">Kayıt Ol</a></p>
         </div>
     </body>
@@ -150,6 +156,27 @@ def upload_file():
         
     return redirect(url_for('panel'))
 
+@app.route('/delete/<int:photo_id>', methods=['POST'])
+def delete_photo(photo_id):
+    if 'user' not in session or not session.get('is_admin'):
+        return "Yetkisiz işlem.", 403
+        
+    conn = sqlite3.connect('users.db')
+    c = conn.cursor()
+    c.execute("SELECT filename FROM photos WHERE id=?", (photo_id,))
+    photo = c.fetchone()
+    
+    if photo:
+        fname = photo[0]
+        filepath = os.path.join(UPLOAD_FOLDER, fname)
+        if os.path.exists(filepath):
+            os.remove(filepath)
+        c.execute("DELETE FROM photos WHERE id=?", (photo_id,))
+        conn.commit()
+    conn.close()
+    
+    return redirect(url_for('panel'))
+
 @app.route('/uploads/<filename>')
 def uploaded_file(filename):
     return send_from_directory(UPLOAD_FOLDER, filename)
@@ -159,22 +186,36 @@ def panel():
     if 'user' not in session:
         return redirect(url_for('login'))
         
+    is_admin = session.get('is_admin', False)
+        
     conn = sqlite3.connect('users.db')
     c = conn.cursor()
-    c.execute("SELECT filename, username, uploaded_at FROM photos ORDER BY uploaded_at DESC")
+    c.execute("SELECT id, filename, username, uploaded_at FROM photos ORDER BY uploaded_at DESC")
     photos = c.fetchall()
     conn.close()
     
     photo_cards_html = ""
     for photo in photos:
-        fname, uploader, time = photo
+        pid, fname, uploader, time = photo
+        
+        delete_btn = ""
+        if is_admin:
+            delete_btn = f'''
+            <form action="/delete/{pid}" method="post" onsubmit="return confirm('Bu fotoğrafı silmek istediğinize emin misiniz?');">
+                <button type="submit" class="mt-2 w-full bg-red-600/30 hover:bg-red-600/50 text-red-400 border border-red-500/30 py-1 rounded text-xs transition">Fotoğrafı Sil</button>
+            </form>
+            '''
+
         photo_cards_html += f'''
-        <div class="bg-gray-800 rounded-lg overflow-hidden border border-gray-700 shadow-lg">
-            <img src="/uploads/{fname}" alt="Fotoğraf" class="w-full h-48 object-cover">
-            <div class="p-4 bg-gray-900/60">
-                <p class="text-xs text-gray-400">Yükleyen: <span class="text-gray-200">{uploader}</span></p>
-                <p class="text-[10px] text-gray-500 mt-1">{time}</p>
+        <div class="bg-gray-800 rounded-lg overflow-hidden border border-gray-700 shadow-lg flex flex-col justify-between">
+            <div>
+                <img src="/uploads/{fname}" alt="Fotoğraf" class="w-full h-48 object-cover">
+                <div class="p-4 bg-gray-900/60">
+                    <p class="text-xs text-gray-400">Yükleyen: <span class="text-gray-200">{uploader}</span></p>
+                    <p class="text-[10px] text-gray-500 mt-1">{time}</p>
+                </div>
             </div>
+            {delete_btn}
         </div>
         '''
         
@@ -195,6 +236,7 @@ def panel():
                 <div class="flex items-center space-x-3">
                     <div class="w-3 h-3 rounded-full bg-emerald-500"></div>
                     <span class="font-bold text-lg">FOTOĞRAF GALERİSİ</span>
+                    { '<span class="bg-blue-600/30 text-blue-400 text-[10px] px-2 py-0.5 rounded border border-blue-500/30">ADMİN</span>' if is_admin else '' }
                 </div>
                 <div class="flex items-center space-x-4">
                     <span class="text-sm text-gray-400">Kullanıcı: <strong class="text-white">{session['user']}</strong></span>
@@ -225,7 +267,7 @@ def panel():
 
 @app.route('/logout')
 def logout():
-    session.pop('user', None)
+    session.clear()
     return redirect(url_for('login'))
 
 if __name__ == '__main__':
