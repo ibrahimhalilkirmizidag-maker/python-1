@@ -1,10 +1,8 @@
 import sqlite3
-import shutil
-import psutil
 import os
 import uuid
 from werkzeug.utils import secure_filename
-from flask import Flask, request, session, redirect, url_for, jsonify, render_template_string, send_from_directory
+from flask import Flask, request, session, redirect, url_for, render_template_string, send_from_directory
 
 app = Flask(__name__)
 app.secret_key = 'gizli_anahtar'
@@ -118,26 +116,6 @@ def login():
     </html>
     '''
 
-@app.route('/api/stats')
-def api_stats():
-    if 'user' not in session:
-        return jsonify({'error': 'Unauthorized'}), 401
-    
-    cpu = psutil.cpu_percent(interval=None)
-    memory = psutil.virtual_memory()
-    disk = shutil.disk_usage("/")
-    disk_percent = (disk.used / disk.total) * 100
-    
-    return jsonify({
-        'cpu': cpu,
-        'ram': memory.percent,
-        'ram_used_gb': round(memory.used / (1024**3), 2),
-        'ram_total_gb': round(memory.total / (1024**3), 2),
-        'disk': round(disk_percent, 1),
-        'disk_used_gb': round(disk.used / (1024**3), 2),
-        'disk_total_gb': round(disk.total / (1024**3), 2)
-    })
-
 @app.route('/upload', methods=['POST'])
 def upload_file():
     if 'user' not in session:
@@ -198,8 +176,7 @@ def panel():
     <head>
         <meta charset="UTF-8">
         <script src="https://cdn.tailwindcss.com"></script>
-        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-        <title>Sistem Yönetim Paneli</title>
+        <title>Fotoğraf Galerisi</title>
         <style>
             .card {{ background-color: rgba(31, 41, 55, 0.7); backdrop-filter: blur(10px); }}
         </style>
@@ -208,8 +185,8 @@ def panel():
         <nav class="border-b border-gray-800 bg-gray-900/50 p-4 sticky top-0 z-50 backdrop-blur-md">
             <div class="max-w-7xl mx-auto flex justify-between items-center">
                 <div class="flex items-center space-x-3">
-                    <div class="w-3 h-3 rounded-full bg-emerald-500 animate-pulse"></div>
-                    <span class="font-bold text-lg">SİSTEM PANELİ</span>
+                    <div class="w-3 h-3 rounded-full bg-emerald-500"></div>
+                    <span class="font-bold text-lg">FOTOĞRAF GALERİSİ</span>
                 </div>
                 <div class="flex items-center space-x-4">
                     <span class="text-sm text-gray-400">Kullanıcı: <strong class="text-white">{session['user']}</strong></span>
@@ -219,35 +196,6 @@ def panel():
         </nav>
 
         <main class="max-w-7xl mx-auto p-6 space-y-8">
-            <!-- Stats overview -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div class="card p-6 rounded-xl border border-gray-800 shadow-xl">
-                    <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-2">CPU Kullanımı</h3>
-                    <div class="text-3xl font-bold mb-4" id="cpu-text">%0</div>
-                    <canvas id="cpuChart" class="w-full h-32"></canvas>
-                </div>
-
-                <div class="card p-6 rounded-xl border border-gray-800 shadow-xl">
-                    <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-2">RAM Kullanımı</h3>
-                    <div class="text-3xl font-bold mb-4" id="ram-text">%0</div>
-                    <canvas id="ramChart" class="w-full h-32"></canvas>
-                </div>
-
-                <div class="card p-6 rounded-xl border border-gray-800 shadow-xl flex flex-col justify-between">
-                    <div>
-                        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-2">Disk Kullanımı</h3>
-                        <div class="text-3xl font-bold mb-2" id="disk-text">%0</div>
-                    </div>
-                    <div class="w-full bg-gray-800 rounded-full h-4 overflow-hidden border border-gray-700">
-                        <div id="disk-bar" class="bg-blue-600 h-full transition-all duration-500" style="width: 0%"></div>
-                    </div>
-                    <div class="mt-4 text-xs text-gray-400 flex justify-between" id="disk-details">
-                        <span>Kullanılan: 0 GB</span>
-                        <span>Toplam: 0 GB</span>
-                    </div>
-                </div>
-            </div>
-
             <!-- Upload Section -->
             <div class="card p-6 rounded-xl border border-gray-800 shadow-xl">
                 <h3 class="text-lg font-semibold mb-4 text-gray-200">Fotoğraf Yükle</h3>
@@ -259,74 +207,12 @@ def panel():
 
             <!-- Gallery -->
             <div>
-                <h3 class="text-lg font-semibold mb-4 text-gray-200">Fotoğraf Galerisi</h3>
+                <h3 class="text-lg font-semibold mb-4 text-gray-200">Fotoğraf Akışı</h3>
                 <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
                     {photo_cards_html}
                 </div>
             </div>
         </main>
-
-        <script>
-            const cpuCtx = document.getElementById('cpuChart').getContext('2d');
-            const ramCtx = document.getElementById('ramChart').getContext('2d');
-
-            const cpuChart = new Chart(cpuCtx, {{
-                type: 'line',
-                data: {{
-                    labels: new Array(10).fill(''),
-                    datasets: [{{
-                        label: 'CPU %',
-                        data: new Array(10).fill(0),
-                        borderColor: '#10b981',
-                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                        fill: true,
-                        tension: 0.4
-                    }}]
-                }},
-                options: {{ responsive: true, maintainAspectRatio: false, scales: {{ y: {{ min: 0, max: 100 }}, x: {{ display: false }} }}, plugins: {{ legend: {{ display: false }} }} }}
-            }});
-
-            const ramChart = new Chart(ramCtx, {{
-                type: 'line',
-                data: {{
-                    labels: new Array(10).fill(''),
-                    datasets: [{{
-                        label: 'RAM %',
-                        data: new Array(10).fill(0),
-                        borderColor: '#3b82f6',
-                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
-                        fill: true,
-                        tension: 0.4
-                    }}]
-                }},
-                options: {{ responsive: true, maintainAspectRatio: false, scales: {{ y: {{ min: 0, max: 100 }}, x: {{ display: false }} }}, plugins: {{ legend: {{ display: false }} }} }}
-            }});
-
-            function updateData() {{
-                fetch('/api/stats')
-                    .then(response => response.json())
-                    .then(data => {{
-                        document.getElementById('cpu-text').innerText = `%${{data.cpu}}`;
-                        document.getElementById('ram-text').innerText = `%${{data.ram}}`;
-                        document.getElementById('disk-text').innerText = `%${{data.disk}}`;
-                        
-                        document.getElementById('disk-bar').style.width = `%${{data.disk}}`;
-                        document.getElementById('disk-details').innerHTML = `<span>Kullanılan: ${{data.disk_used_gb}} GB</span><span>Toplam: ${{data.disk_total_gb}} GB</span>`;
-
-                        updateChart(cpuChart, data.cpu);
-                        updateChart(ramChart, data.ram);
-                    }});
-            }}
-
-            function updateChart(chart, newVal) {{
-                chart.data.datasets[0].data.push(newVal);
-                chart.data.datasets[0].data.shift();
-                chart.update();
-            }}
-
-            setInterval(updateData, 2000);
-            updateData();
-        </script>
     </body>
     </html>
     '''
