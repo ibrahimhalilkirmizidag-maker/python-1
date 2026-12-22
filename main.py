@@ -2,10 +2,14 @@ import sqlite3
 import os
 import uuid
 from werkzeug.utils import secure_filename
-from flask import Flask, request, session, redirect, url_for, render_template_string, send_from_directory
+from flask import Flask, request, session, redirect, url_for, render_template_string, send_from_directory, jsonify
 
 app = Flask(__name__)
 app.secret_key = 'gizli_anahtar'
+
+# Maksimum 15 MB dosya boyutu sınırı
+app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024
+
 UPLOAD_FOLDER = 'static/uploads'
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
@@ -20,6 +24,10 @@ def init_db():
     conn.close()
 
 init_db()
+
+@app.errorhandler(413)
+def request_entity_too_large(error):
+    return "Yüklemeye çalıştığınız dosya çok büyük. Maksimum boyut 15 MB olmalıdır.", 413
 
 @app.route('/')
 def index():
@@ -196,7 +204,6 @@ def panel():
         </nav>
 
         <main class="max-w-7xl mx-auto p-6 space-y-8">
-            <!-- Upload Section -->
             <div class="card p-6 rounded-xl border border-gray-800 shadow-xl">
                 <h3 class="text-lg font-semibold mb-4 text-gray-200">Fotoğraf Yükle</h3>
                 <form action="/upload" method="post" enctype="multipart/form-data" class="flex gap-4 items-center">
@@ -205,7 +212,6 @@ def panel():
                 </form>
             </div>
 
-            <!-- Gallery -->
             <div>
                 <h3 class="text-lg font-semibold mb-4 text-gray-200">Fotoğraf Akışı</h3>
                 <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
